@@ -1,7 +1,6 @@
 import AVFoundation
 import Combine
 import CoreFoundation
-import ReplayKit
 import SwiftUI
 
 // MARK: - Connection States and Screens
@@ -16,7 +15,6 @@ enum ConnectionState: Int {
 enum VisibleScreen: Int {
     case main = 1
     case scanner = 2
-    case webView = 3
     case auth = 4
     case settings = 5
 }
@@ -130,6 +128,7 @@ class AppState: ObservableObject {
     var canEditDeviceName: Bool { managedConfiguration.deviceName == nil }
     @Published var meshAgent: MeshAgent? = nil
     @Published var currentScreen: VisibleScreen = .main
+    // Changing this also redraws the screens, so details such as the battery level are up to date.
     @Published var isInBackground: Bool = false
 
     // The MDM setting comes first, then the one saved on this device.
@@ -170,15 +169,11 @@ class AppState: ObservableObject {
 
     // MARK: - Permissions
     @Published var cameraPermissionStatus: AVAuthorizationStatus = .notDetermined
-    @Published var screenPermissionStatus: Bool = false
 
-    // MARK: - Server and Operator Details
+    // MARK: - Server Details
     @Published var serverTitle: String? = nil
     @Published var serverSubtitle: String? = nil
     @Published var serverImage: UIImage? = nil
-
-    // Names and pictures of operators.
-    @Published var userInfoCache: [String: MeshUserInfo] = [:]
 
     // MARK: - Sessions
     @Published var activeTunnels: [MeshTunnel] = []
@@ -222,24 +217,6 @@ class AppState: ObservableObject {
 
     func checkPermissions() {
         cameraPermissionStatus = AVCaptureDevice.authorizationStatus(for: .video)
-        screenPermissionStatus = RPScreenRecorder.shared().isAvailable
-    }
-
-    private func showSettingsAlert(title: String, message: String) {
-        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(
-            UIAlertAction(title: "Settings", style: .default) { _ in
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
-            })
-
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-            let rootViewController = windowScene.windows.first?.rootViewController
-        {
-            rootViewController.present(alert, animated: true)
-        }
     }
 
     // MARK: - Loading and Saving Settings
@@ -287,7 +264,7 @@ class AppState: ObservableObject {
         // iOS forgets the folder after a restart, so save a bookmark to it. It has to be made while we
         // still have access.
         let started = url.startAccessingSecurityScopedResource()
-        print("AppState: setUserFilesFolder() scope started=\(started) url=\(url.path)")
+        print("AppState: setUserFilesFolder() scope started=\(started)")
         defer { if started { url.stopAccessingSecurityScopedResource() } }
 
         do {
@@ -297,7 +274,7 @@ class AppState: ObservableObject {
             saveSettings()
             return true
         } catch {
-            print("AppState: Failed to create bookmark: \(error)")
+            print("AppState: Failed to create bookmark (\((error as NSError).code))")
             return false
         }
     }
@@ -318,7 +295,7 @@ class AppState: ObservableObject {
             }
             return url
         } catch {
-            print("AppState: Failed to resolve bookmark: \(error)")
+            print("AppState: Failed to resolve bookmark (\((error as NSError).code))")
             return nil
         }
     }
@@ -401,7 +378,6 @@ class AppState: ObservableObject {
         serverTitle = nil
         serverSubtitle = nil
         serverImage = nil
-        userInfoCache = [:]
         auth2FAUrl = nil
         auth2FAUrlString = nil
         userDisconnected = false
@@ -543,15 +519,6 @@ class AppState: ObservableObject {
     }
 
     // MARK: - Sign-In Requests
-    func handle2FAUrl(_ url: URL) {
-        auth2FAUrl = url
-        if meshAgent == nil && serverLink != nil {
-            connectAgent()
-        } else {
-            currentScreen = .auth
-        }
-    }
-    
     func handle2FAUrlString(_ urlString: String) {
         auth2FAUrlString = urlString
         
@@ -567,11 +534,6 @@ class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Operator Details
-    func requestUserInfo(userId: String) {
-        meshAgent?.requestUserInfo(userId: userId)
-    }
-
     // MARK: - Moving Between Screens
     func navigateToMain() {
         currentScreen = .main
@@ -584,10 +546,6 @@ class AppState: ObservableObject {
 
     func navigateToSettings() {
         currentScreen = .settings
-    }
-
-    func navigateToAuth() {
-        currentScreen = .auth
     }
 
     // MARK: - Checking a Typed Link
@@ -711,8 +669,6 @@ extension AppState: MeshAgentDelegate {
             if !self.userDisconnected && self.autoConnect {
                 self.startRetryTimer()
             }
-
-            ScreenCaptureManager.shared.stopPlaceholderTimer()
         }
     }
 
@@ -721,12 +677,6 @@ extension AppState: MeshAgentDelegate {
             self.serverTitle = title
             self.serverSubtitle = subtitle
             self.serverImage = image
-        }
-    }
-
-    func meshAgentDidReceiveUserInfo(_ userInfo: MeshUserInfo) {
-        DispatchQueue.main.async {
-            self.userInfoCache[userInfo.userId] = userInfo
         }
     }
 
@@ -786,7 +736,6 @@ extension AppState: MeshAgentDelegate {
             if tunnel.usage == 2, self.primaryDesktopTunnelId == nil {
                 self.primaryDesktopTunnelId = tunnel.id
             }
-            self.ensureBroadcastAlignedWithViewers()
         }
     }
 
@@ -808,19 +757,6 @@ extension AppState: MeshAgentDelegate {
             if self.primaryDesktopTunnelId == tunnel.id {
                 self.primaryDesktopTunnelId = self.activeTunnels.first(where: { $0.usage == 2 })?.id
             }
-            self.ensureBroadcastAlignedWithViewers()
         }
     }
-
-    // TODO: this does nothing now, because the extension decides when to stop. It can go.
-    private func ensureBroadcastAlignedWithViewers() {
-    }
-}
-
-// MARK: - Operator
-struct MeshUserInfo: Identifiable {
-    let id = UUID()
-    let userId: String
-    let realName: String?
-    let image: UIImage?
 }

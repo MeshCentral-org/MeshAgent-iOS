@@ -10,7 +10,6 @@ protocol MeshAgentDelegate: AnyObject {
     func meshAgentDidDisconnect()
     func meshAgent(_ agent: MeshAgent, didReportConnectionIssue issue: MeshIssueCode)
     func meshAgentDidReceiveServerInfo(title: String?, subtitle: String?, image: UIImage?)
-    func meshAgentDidReceiveUserInfo(_ userInfo: MeshUserInfo)
     func meshAgentDidCreateTunnel(_ tunnel: MeshTunnel)
     func meshAgentDidRemoveTunnel(_ tunnel: MeshTunnel)
 }
@@ -222,14 +221,6 @@ class MeshAgent {
         }
     }
 
-    func requestUserInfo(userId: String) {
-        let request: [String: Any] = [
-            "action": "getUserImage",
-            "userid": userId,
-        ]
-        sendJSON(request)
-    }
-
     func requestServerInfo() {
         let request: [String: Any] = [
             "action": "getServerImage",
@@ -439,17 +430,10 @@ class MeshAgent {
             sendNetworkInfo(force: true)
 
         case "openUrl":
-            if let urlString = json["url"] as? String, let url = URL(string: urlString) {
-                DispatchQueue.main.async {
-                    UIApplication.shared.open(url)
-                }
-            }
+            openLink(json)
 
         case "msg":
             handleMessageCommand(json)
-
-        case "getUserImage":
-            handleUserImage(json)
 
         case "getServerImage", "serverInfo":
             handleServerImage(json)
@@ -466,6 +450,28 @@ class MeshAgent {
 
         default:
             print("Unhandled action: \(action)")
+        }
+    }
+
+    // Web links only, so the server can't open other apps.
+    private func openLink(_ json: [String: Any]) {
+        guard let urlString = json["url"] as? String,
+            let url = ConsoleCommand.allowedURL(urlString, command: "openurl")
+        else { return }
+        let request = ConsoleCommand.linkRequest(for: url, sender: json["username"] as? String)
+        DispatchQueue.main.async {
+            let askFirst = {
+                NotificationManager.shared.showNotification(
+                    title: request.title, body: request.body, url: url.absoluteString)
+            }
+            // iOS only opens pages while the app is on screen, so ask the user to tap instead.
+            guard UIApplication.shared.applicationState != .background else {
+                askFirst()
+                return
+            }
+            UIApplication.shared.open(url, options: [:]) { opened in
+                if !opened { askFirst() }
+            }
         }
     }
 
@@ -497,7 +503,7 @@ class MeshAgent {
                 if let sessionId = json["sessionid"] as? String {
                     // Close the session it named.
                     if let tunnel = tunnels.first(where: { $0.metadata["sessionid"] as? String == sessionId }) {
-                        print("MeshAgent: Server requested tunnel closure (sessionid: \(sessionId))")
+                        print("MeshAgent: Server requested tunnel closure")
                         tunnel.stop()
                     }
                 } else {
@@ -572,6 +578,10 @@ class MeshAgent {
                 tunnel.start()
             }
 
+        case "openUrl":
+            // MeshCentral's web address and custom chat buttons send links this way.
+            openLink(json)
+
         case "alertbox", "messagebox":
             // A message with a title.
             let message = json["value"] as? String ?? json["msg"] as? String ?? "Server message"
@@ -596,25 +606,6 @@ class MeshAgent {
     }
 
     // MARK: - Names and Pictures
-    // The operator's name and picture.
-    private func handleUserImage(_ json: [String: Any]) {
-        guard let userId = json["userid"] as? String else { return }
-
-        let realName = json["realname"] as? String
-        var userImage: UIImage? = nil
-
-        if let imageString = json["image"] as? String,
-            imageString.hasPrefix("data:image/jpeg;base64,")
-        {
-            let base64String = String(imageString.dropFirst(23))
-            if let imageData = Data(base64Encoded: base64String) {
-                userImage = UIImage(data: imageData)
-            }
-        }
-
-        let userInfo = MeshUserInfo(userId: userId, realName: realName, image: userImage)
-        delegate?.meshAgentDidReceiveUserInfo(userInfo)
-    }
 
     // The server's name and picture.
     private func handleServerImage(_ json: [String: Any]) {

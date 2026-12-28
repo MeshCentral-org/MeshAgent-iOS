@@ -28,7 +28,7 @@ The app keeps a log of connection and session events, which helps to find out wh
 2. Tap **Export Recent Logs** and check the dates it covers.
 3. Tap **Share Encrypted Log** and send the `.meshlogs` file to support.
 
-The export contains device details, server and session addresses, and connection events with their times and errors. Session addresses include the temporary cookie MeshCentral makes for them, so send a log only to support. It doesn't contain pairing links, notification tokens, file names, file contents or console commands.
+The export contains device details, server and session addresses, and connection events with their times and errors. It doesn't contain pairing links, session cookies, notification tokens, file names, file contents or console commands.
 
 The log covers up to 24 hours and uses at most 1 MiB. Exports are encrypted, so only the holder of the support key can read them.
 

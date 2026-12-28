@@ -15,7 +15,7 @@ The app doesn't create one-time passwords. The code is there to compare with the
 1. Someone logs in to MeshCentral and chooses push approval.
 2. The server sends a push message with a `2fa://` address, through Firebase and Apple's push service.
 3. The user taps the notification. If the app is already open, the request appears by itself.
-4. The app shows the code after **User:**, with **Approve** and **Deny**. It connects to the server if it isn't connected.
+4. The app shows the code, with **Approve** and **Deny**. It connects to the server if it isn't connected.
 5. The answer goes back over the signed-in control channel, not through Firebase.
 
 Approve only if the code matches the one on the login page. Deny any login you don't recognize.

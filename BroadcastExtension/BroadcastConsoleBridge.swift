@@ -81,8 +81,8 @@ enum ConsoleCommand {
           serverlog, sysinfo, storageinfo, toast, uiclose, uistate, vibrate
         """
 
-    // Only allow web links and normal phone numbers, because these open from a notification.
-    static func notificationActionURL(_ value: String, command: String) -> URL? {
+    // Only allow web links and normal phone numbers. Returns nil for anything else.
+    static func allowedURL(_ value: String, command: String) -> URL? {
         switch command {
         case "openbrowser", "openurl":
             guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
@@ -99,6 +99,15 @@ enum ConsoleCommand {
         default:
             return nil
         }
+    }
+
+    // The notification for a link the server sent. Chats open MeshCentral's messenger page.
+    static func linkRequest(for url: URL, sender: String?) -> (title: String, body: String) {
+        let name = sender.flatMap { $0.isEmpty ? nil : $0 } ?? "Your support operator"
+        if url.lastPathComponent == "messenger" {
+            return ("Chat request", "\(name) wants to chat with you. Tap to open the chat.")
+        }
+        return ("Open a page", "\(name) wants to open a page on \(url.host ?? ""). Tap to open it.")
     }
 
     // Splits a command into words. Text in quotes stays together.

@@ -158,7 +158,7 @@ final class SupportLog {
         let reusedConnection: Bool
 
         init(_ metrics: URLSessionTaskTransactionMetrics) {
-            endpoint = metrics.request.url?.absoluteString
+            endpoint = metrics.request.url.flatMap(SupportLog.address)
             dnsStarted = metrics.domainLookupStartDate
             dnsFinished = metrics.domainLookupEndDate
             tcpStarted = metrics.connectStartDate
@@ -284,7 +284,7 @@ final class SupportLog {
         let port = endpoint?.port ?? defaultPort
         record(.connectionDiagnostic, issue: issue, diagnostic: ConnectionDiagnostic(
             connection: connection, stage: stage, connectionID: id,
-            endpoint: endpoint?.absoluteString,
+            endpoint: endpoint.flatMap(Self.address),
             httpStatus: (task?.response as? HTTPURLResponse)?.statusCode,
             closeCode: closeCode, errors: errors.isEmpty ? nil : errors,
             effectivePort: port, portSource: port.map { _ in endpoint?.port == nil ? "default" : "explicit" },
@@ -357,6 +357,17 @@ final class SupportLog {
         let url = directory.appendingPathComponent("MeshAgent-\(UUID().uuidString).meshlogs")
         try encrypted.write(to: url, options: [.atomic, .completeFileProtection])
         return url
+    }
+
+    // MARK: - Hiding Private Details
+    // Leaves out everything after the ?, because session addresses have an access cookie there.
+    static func address(_ url: URL) -> String? {
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        components?.query = nil
+        components?.fragment = nil
+        components?.user = nil
+        components?.password = nil
+        return components?.string
     }
 
     // MARK: - Files

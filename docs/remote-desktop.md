@@ -31,8 +31,8 @@ The user can stop at any time with **Stop Screen Sharing** in Mesh Agent, or wit
 
 1. iOS gives the extension each new picture of the screen.
 2. The extension skips it if the last one is still being sent, so a slow connection shows fewer pictures instead of falling behind.
-3. It shrinks the picture so the longest side is at most 1280 pixels, then compresses it as JPEG.
-4. It sends the whole picture straight to the operator's session.
+3. It turns the picture to match the way the device is held, shrinks it so the longest side is at most 1280 pixels, then compresses it as JPEG.
+4. It sends the whole picture straight to the operator's session. If the device was rotated, the viewer gets the new size first.
 
 The limit is 30 pictures a second. The app sets the quality and size. The viewer's own quality settings aren't used.
 
@@ -57,6 +57,7 @@ The limit is 30 pictures a second. The app sets the quality and size. The viewer
 | --- | --- |
 | View the whole screen | Yes, after the user starts sharing |
 | Keep sharing in other apps | Yes |
+| Rotation | Yes |
 | Tap, swipe and type | No |
 | Clipboard | No |
 | View with nobody at the device | No |

@@ -21,6 +21,9 @@ struct MeshAgentApp: App {
         print("🔥 Firebase configured")
         SupportLog.shared.record(.firebaseConfigured)
         
+        // Save the picture settings now, so they are ready before sharing starts.
+        ScreenCaptureManager.saveSettingsToAppGroup()
+
         // Ask for permission to show notifications.
         NotificationManager.shared.requestAuthorization()
     }
@@ -70,11 +73,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
 
-        // The app is open again.
-        if let sharedDefaults = UserDefaults(suiteName: "group.com.thedevryan.meshagent.ios") {
-            sharedDefaults.removeObject(forKey: "appTerminating")
-        }
-
         // Show notifications while the app is open.
         UNUserNotificationCenter.current().delegate = self
         
@@ -119,13 +117,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         AppState.shared.meshAgent?.stop(reason: "App terminating")
         AppState.shared.meshAgent = nil
         
-        ScreenCaptureManager.shared.stopPlaceholderTimer()
-
         // Tell the extension to stop sharing.
         if let sharedDefaults = UserDefaults(suiteName: "group.com.thedevryan.meshagent.ios") {
             sharedDefaults.set(true, forKey: "broadcastKillSwitch")
-            // TODO: nothing reads this one any more, so it can go.
-            sharedDefaults.set(true, forKey: "appTerminating")
         }
     }
 
@@ -213,7 +207,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             expiresAt >= ProcessInfo.processInfo.systemUptime,
             UserDefaults(suiteName: "group.com.thedevryan.meshagent.ios")?
                 .dictionary(forKey: "broadcastRelayRequest")?["id"] as? String == requestID,
-            let url = ConsoleCommand.notificationActionURL(value, command: command)
+            let url = ConsoleCommand.allowedURL(value, command: command)
         {
             DispatchQueue.main.async { UIApplication.shared.open(url) }
             completionHandler()

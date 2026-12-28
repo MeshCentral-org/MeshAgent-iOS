@@ -7,11 +7,10 @@ import SwiftUI
 struct MainView: View {
     @EnvironmentObject var appState: AppState
 
-    @ObservedObject private var screenCapture = ScreenCaptureManager.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isSharing: Bool {
-        appState.isBroadcasting || screenCapture.isCaptureActiveUI
+        appState.isBroadcasting
     }
 
     var body: some View {
@@ -180,8 +179,10 @@ struct MainView: View {
                     .scaledToFit()
                     .frame(width: size * 0.65, height: size * 0.65)
             } else {
-                Image(systemName: "globe")
-                    .font(.system(size: size * 0.55, weight: .medium))
+                Image("ServerGlobe")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size * 0.61, height: size * 0.61)
                     .foregroundStyle(connectionColor)
             }
         }
@@ -418,7 +419,6 @@ private extension View {
 struct TunnelRow: View {
     let tunnel: MeshTunnel
     let isPrimaryDesktop: Bool
-    @ObservedObject private var screenCapture = ScreenCaptureManager.shared
     @EnvironmentObject private var appState: AppState
 
     @State private var revealedEdge: HorizontalEdge?
@@ -510,7 +510,7 @@ struct TunnelRow: View {
 
     // MARK: - Session Card
     private var isSharing: Bool {
-        screenCapture.isCaptureActiveUI || appState.isBroadcasting
+        appState.isBroadcasting
     }
 
     private var isPendingDesktop: Bool {
@@ -840,7 +840,11 @@ private struct ScreenSharingTutorial: View {
                     .font(.title2)
                 Text("Screen Broadcast").font(.headline)
                 HStack(spacing: 10) {
-                    Image(systemName: "globe").foregroundStyle(Color.blue)
+                    Image("ServerGlobe")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 24, height: 24)
+                        .foregroundStyle(Color.blue)
                     Text("Mesh Agent").font(.headline)
                     Spacer()
                     Image(systemName: "checkmark.circle").foregroundStyle(Color.blue)

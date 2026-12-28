@@ -65,9 +65,6 @@ struct ContentView: View {
                     MainView()
                 case .scanner:
                     QRScannerView()
-                case .webView:
-                    Text("Web View")
-                        .navigationTitle("Browser")
                 case .auth:
                     AuthView()
                 case .settings:

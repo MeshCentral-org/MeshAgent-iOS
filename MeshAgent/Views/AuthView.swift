@@ -26,8 +26,8 @@ struct AuthView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
                 
-                if let username = extractUsername(from: url) {
-                    Text("User: \(username)")
+                if let details = requestDetails(from: url) {
+                    Text(details)
                         .font(.subheadline)
                         .padding()
                         .background(Color.gray.opacity(0.1))
@@ -95,8 +95,8 @@ struct AuthView: View {
     }
     
     // MARK: - Reading the Request
-    // The name or code sent by the server, so the user knows what they are approving.
-    private func extractUsername(from url: URL) -> String? {
+    // The login code, so the user can compare it with the one on the MeshCentral login page.
+    private func requestDetails(from url: URL) -> String? {
         if let rawUrlString = appState.auth2FAUrlString {
             if let codeRange = rawUrlString.range(of: "code=") {
                 let afterCode = rawUrlString[codeRange.upperBound...]
@@ -108,26 +108,25 @@ struct AuthView: View {
                 }
                 
                 if let data = Data(base64Encoded: codeValue),
-                   let username = String(data: data, encoding: .utf8) {
-                    print("AuthView: Decoded username from base64: \(username)")
-                    return username
+                   let code = String(data: data, encoding: .utf8) {
+                    return "Code: \(code)"
                 }
             }
             
-            // Some servers send it as username instead.
+            // Some servers send a username instead.
             if let usernameRange = rawUrlString.range(of: "username=") {
                 let afterUsername = rawUrlString[usernameRange.upperBound...]
                 if let endRange = afterUsername.range(of: "&") {
-                    return String(afterUsername[..<endRange.lowerBound])
+                    return "User: \(afterUsername[..<endRange.lowerBound])"
                 } else {
-                    return String(afterUsername)
+                    return "User: \(afterUsername)"
                 }
             }
         }
         
         // Try reading it as a normal address.
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        return components?.queryItems?.first(where: { $0.name == "username" })?.value
+        return components?.queryItems?.first(where: { $0.name == "username" })?.value.map { "User: \($0)" }
     }
     
     // MARK: - Sending the Answer

@@ -226,6 +226,14 @@ final class BroadcastAgentConnection: BroadcastWebSocketDelegate {
             if let body = message["value"] as? String ?? message["msg"] as? String {
                 notify(title: message["title"] as? String ?? "Mesh Agent", body: body)
             }
+        case "openUrl":
+            // The extension can't open a page itself, so ask the user to tap a notification.
+            if let value = message["url"] as? String,
+                let url = ConsoleCommand.allowedURL(value, command: "openurl")
+            {
+                let request = ConsoleCommand.linkRequest(for: url, sender: message["username"] as? String)
+                notify(title: request.title, body: request.body, action: ("openurl", value))
+            }
         case "console" where action == "msg":
             guard let command = message["value"] as? String,
                 let sessionID = message["sessionid"] as? String
@@ -336,7 +344,7 @@ final class BroadcastAgentConnection: BroadcastWebSocketDelegate {
         switch name {
         case "openbrowser", "openurl", "dial":
             guard arguments.count >= 2,
-                let url = ConsoleCommand.notificationActionURL(arguments[1], command: name)
+                let url = ConsoleCommand.allowedURL(arguments[1], command: name)
             else {
                 sendConsole(name == "dial" ? "Enter a valid phone number." : "Enter a valid HTTP or HTTPS URL.",
                     sessionID: sessionID)

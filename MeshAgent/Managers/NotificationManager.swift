@@ -24,12 +24,6 @@ class NotificationManager {
         }
     }
 
-    func checkAuthorizationStatus(completion: @escaping (Bool) -> Void) {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            completion(settings.authorizationStatus == .authorized)
-        }
-    }
-
     // MARK: - Notifications
     func showNotification(title: String, body: String, url: String? = nil) {
         let content = UNMutableNotificationContent()
@@ -117,43 +111,5 @@ class NotificationManager {
                 }
             }
         }
-    }
-
-    // MARK: - Sign-In Request
-    func show2FARequest(username: String, completion: @escaping (Bool) -> Void) {
-        DispatchQueue.main.async {
-            guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                let rootViewController = windowScene.windows.first?.rootViewController
-            else {
-                completion(false)
-                return
-            }
-
-            let alert = UIAlertController(
-                title: "Two-Factor Authentication",
-                message: "\(username) is requesting authentication. Approve?",
-                preferredStyle: .alert
-            )
-
-            alert.addAction(
-                UIAlertAction(title: "Approve", style: .default) { _ in
-                    completion(true)
-                })
-
-            alert.addAction(
-                UIAlertAction(title: "Deny", style: .cancel) { _ in
-                    completion(false)
-                })
-
-            rootViewController.present(alert, animated: true)
-        }
-    }
-
-    // MARK: - Connection Status
-    func showConnectionNotification(connected: Bool) {
-        let title = connected ? "Connected" : "Disconnected"
-        let body = connected ? "Connected to MeshCentral server" : "Disconnected from server"
-
-        showNotification(title: title, body: body)
     }
 }

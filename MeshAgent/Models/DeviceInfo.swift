@@ -197,13 +197,6 @@ class DeviceInfo {
                     info["status"] = "down"
                 }
 
-                // iOS doesn't share the MAC address, so this is always empty.
-                if addrFamily == UInt8(AF_INET) {
-                    if let mac = getMACAddress(for: name) {
-                        info["mac"] = mac
-                    }
-                }
-
                 if interfaces[name] == nil {
                     interfaces[name] = []
                 }
@@ -212,21 +205,6 @@ class DeviceInfo {
         }
 
         return interfaces
-    }
-
-    // TODO: iOS never gives out the MAC address, so this can go.
-    static func getMACAddress(for interface: String) -> String? {
-        let index = if_nametoindex(interface)
-        guard index != 0 else { return nil }
-
-        var ifr = ifreq()
-        strncpy(&ifr.ifr_name.0, interface, Int(IFNAMSIZ))
-
-        let sock = socket(AF_INET, SOCK_DGRAM, 0)
-        guard sock >= 0 else { return nil }
-        defer { close(sock) }
-
-        return nil
     }
 
     // MARK: - Storage
@@ -252,20 +230,6 @@ class DeviceInfo {
         }
 
         return storageInfo
-    }
-
-    // MARK: - App Version
-    static func getAppInfo() -> [String: Any] {
-        let appVersion =
-            Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
-        let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown"
-        let bundleId = Bundle.main.bundleIdentifier ?? "Unknown"
-
-        return [
-            "version": appVersion,
-            "build": buildNumber,
-            "bundleId": bundleId,
-        ]
     }
 
     // MARK: - Console Answers

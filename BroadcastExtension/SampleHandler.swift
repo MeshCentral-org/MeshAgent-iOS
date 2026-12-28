@@ -17,12 +17,10 @@ class SampleHandler: RPBroadcastSampleHandler {
     private var scalingLevel: Int = 768
     private var frameRateInterval: TimeInterval = 1.0 / 15.0
     private var maxStreamDimension: Int = 1280
-    private var didLogFirstFrameDimensions: Bool = false
 
     // The session with the operator.
     private var isAuthenticated: Bool = false
-    private var pendingDisplaySize: (Int, Int)?
-    private var lastHeartbeatTime: TimeInterval = 0
+    private var sentDisplaySize: CGSize = .zero
     private var lastKillCheckTime: TimeInterval = 0
     private var relayRetries = 0
 
@@ -115,31 +113,6 @@ class SampleHandler: RPBroadcastSampleHandler {
     ) {
         switch sampleBufferType {
         case .video:
-            if !didLogFirstFrameDimensions,
-                let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
-            {
-                didLogFirstFrameDimensions = true
-                let w = CVPixelBufferGetWidth(imageBuffer)
-                let h = CVPixelBufferGetHeight(imageBuffer)
-                os_log(
-                    "Broadcast: 📐 First frame pixel buffer: %dx%d - Sending Resolution",
-                    log: logger, type: .default, w, h
-                )
-
-                let scale = frameScale(width: CGFloat(w), height: CGFloat(h))
-                let scaledW = Int(ceil(CGFloat(w) * scale))
-                let scaledH = Int(ceil(CGFloat(h) * scale))
-
-                if isAuthenticated {
-                    sendDisplaySize(width: scaledW, height: scaledH)
-                } else {
-                    pendingDisplaySize = (scaledW, scaledH)
-                    os_log(
-                        "Broadcast: ⏳ Queued Display Size: %dx%d (waiting for auth)", log: logger,
-                        type: .default, scaledW, scaledH)
-                }
-            }
-
             let now = Date().timeIntervalSince1970
 
             // Once a second, check if the app asked us to stop or the session changed.
@@ -153,14 +126,6 @@ class SampleHandler: RPBroadcastSampleHandler {
                         endBroadcast(.streamEnded)
                         return
                     }
-                }
-            }
-
-            // Show that sharing is still running.
-            if now - lastHeartbeatTime > 2.0 {
-                lastHeartbeatTime = now
-                if let defaults = UserDefaults(suiteName: "group.com.thedevryan.meshagent.ios") {
-                    defaults.set(now, forKey: "broadcastHeartbeat")
                 }
             }
 
@@ -181,8 +146,13 @@ class SampleHandler: RPBroadcastSampleHandler {
 
             lastFrameTime = currentTime
 
-            // Shrink the picture and send it.
-            if let imageData = encodeImage(sampleBuffer) {
+            // Turn and shrink the picture, then send it.
+            if let image = preparePicture(sampleBuffer), let imageData = encodeImage(image) {
+                // Tell the viewer the size first. It changes when the device is rotated.
+                if image.extent.size != sentDisplaySize {
+                    sentDisplaySize = image.extent.size
+                    sendDisplaySize(width: Int(sentDisplaySize.width), height: Int(sentDisplaySize.height))
+                }
                 sendFrameToMeshCentral(imageData)
             } else {
                 finishSendingFrame()
@@ -204,12 +174,30 @@ class SampleHandler: RPBroadcastSampleHandler {
         min(CGFloat(scalingLevel) / 1024, CGFloat(maxStreamDimension) / max(width, height))
     }
 
-    private func encodeImage(_ sampleBuffer: CMSampleBuffer) -> Data? {
+    private func preparePicture(_ sampleBuffer: CMSampleBuffer) -> CIImage? {
         guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return nil }
-        let source = CIImage(cvPixelBuffer: imageBuffer)
+        let source = CIImage(cvPixelBuffer: imageBuffer).oriented(Self.turn(for: sampleBuffer))
         let scale = frameScale(width: source.extent.width, height: source.extent.height)
-        let ciImage = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        // Whole pixels, so the size we send always matches the picture.
+        return scaled.cropped(to: CGRect(x: 0, y: 0,
+            width: max(1, floor(scaled.extent.width)), height: max(1, floor(scaled.extent.height))))
+    }
 
+    // iOS always gives us an upright picture and says which way the screen is turned. Left and right
+    // are swapped here, because iOS gives the turn of the screen and not the turn the picture needs.
+    private static func turn(for sampleBuffer: CMSampleBuffer) -> CGImagePropertyOrientation {
+        let value = CMGetAttachment(
+            sampleBuffer, key: RPVideoSampleOrientationKey as CFString, attachmentModeOut: nil) as? NSNumber
+        switch value.flatMap({ CGImagePropertyOrientation(rawValue: $0.uint32Value) }) {
+        case .left, .leftMirrored: return .right
+        case .right, .rightMirrored: return .left
+        case .down, .downMirrored: return .down
+        default: return .up
+        }
+    }
+
+    private func encodeImage(_ image: CIImage) -> Data? {
         // Go straight to JPEG to save memory. Extensions don't get much.
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let options: [CIImageRepresentationOption: Any] = [
@@ -217,7 +205,7 @@ class SampleHandler: RPBroadcastSampleHandler {
                 compressionQuality
         ]
 
-        return context.jpegRepresentation(of: ciImage, colorSpace: colorSpace, options: options)
+        return context.jpegRepresentation(of: image, colorSpace: colorSpace, options: options)
     }
 
     // MARK: - Sending Pictures
@@ -379,10 +367,6 @@ extension SampleHandler: BroadcastWebSocketDelegate {
                 if agentConnection == nil {
                     os_log("Broadcast: Shared agent identity unavailable", log: logger, type: .error)
                 }
-            }
-            if let size = pendingDisplaySize {
-                sendDisplaySize(width: size.0, height: size.1)
-                pendingDisplaySize = nil
             }
         } else if text.hasPrefix("{") {
             processJSONMessage(text)

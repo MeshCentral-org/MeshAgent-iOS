@@ -98,7 +98,7 @@ Available from the device's **Console** tab in MeshCentral:
 - **Information:** `battery`, `netinfo`, `storageinfo`, `sysinfo`
 - **Agent:** `help`
 
-Only `http` and `https` links are accepted. `serverlog` is accepted too, but doesn't do anything yet.
+Only `http` and `https` links are accepted, from the console and from the server. During screen sharing, or when the app is in the background, the user gets a notification to tap instead. `serverlog` is accepted too, but doesn't do anything yet.
 
 While the screen is shared and another app is open, links and calls appear as a notification to tap, which works for one minute. Commands that need Mesh Agent on screen return an error.
 

@@ -156,8 +156,6 @@ class ConsoleHandler {
             return "Application is at main screen"
         case .scanner:
             return "Application is at QR code scanner screen"
-        case .webView:
-            return "Application is at browser screen"
         case .auth:
             return "Application is at authentication screen"
         case .settings:

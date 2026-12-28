@@ -16,7 +16,6 @@ class MeshTunnel: NSObject, Identifiable {
     private var handshakeState = 0  // 0 = Waiting, 1 = Operator is there, 2 = Connected
     private var keepAliveTimer: Timer?
     private var tunnelUsage: Int = 0
-    private var overrideDesktopPixelSize: (width: Int, height: Int)?
     private var tunnelOptions: [String: Any]? = nil  // For a download: which file to send
     private var lastFilesDirRequest: [String: Any]? = nil  // So we can refresh the folder after a delete
 
@@ -55,10 +54,6 @@ class MeshTunnel: NSObject, Identifiable {
         return 0
     }
 
-    var isReadyForData: Bool {
-        return isActive && handshakeState == 2
-    }
-
     var sessionId: String? {
         return metadata["sessionid"] as? String
     }
@@ -69,14 +64,6 @@ class MeshTunnel: NSObject, Identifiable {
 
     var username: String? {
         return metadata["username"] as? String
-    }
-
-    var rights: Int {
-        return metadata["rights"] as? Int ?? 0
-    }
-
-    var consent: Int {
-        return metadata["consent"] as? Int ?? 0
     }
 
     // MARK: - Approving File Access
@@ -288,16 +275,6 @@ class MeshTunnel: NSObject, Identifiable {
         webSocketManager?.send(text: text)
     }
 
-    func sendCtrlResponse(_ json: [String: Any]) {
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: json),
-            let jsonString = String(data: jsonData, encoding: .utf8)
-        else {
-            return
-        }
-        // The viewer expects these as text.
-        sendText(jsonString)
-    }
-
     fileprivate func sendBinaryJSON(_ dictionary: [String: Any]) {
         guard let jsonData = try? JSONSerialization.data(withJSONObject: dictionary),
             let jsonString = String(data: jsonData, encoding: .utf8)
@@ -308,111 +285,23 @@ class MeshTunnel: NSObject, Identifiable {
     }
 
     // MARK: - Screen Size
-    // TODO: nothing calls this since the extension started sending the screen itself.
-    func updateDesktopSizeFromBroadcast(width: Int, height: Int) {
-        guard usage == 2 else { return }
-        let w = max(1, min(width, height))
-        let h = max(1, max(width, height))
-        overrideDesktopPixelSize = (w, h)
-        print("MeshTunnel: 📐 Override desktop size from broadcast: \(w)x\(h)")
-        sendDisplaySize()
-    }
-
-    private func getPreferredDesktopPixelSize() -> (width: Int, height: Int, source: String) {
-        if let overrideDesktopPixelSize {
-            return (
-                overrideDesktopPixelSize.width, overrideDesktopPixelSize.height,
-                "override_broadcast"
-            )
-        }
-        if let shared = UserDefaults(suiteName: "group.com.thedevryan.meshagent.ios") {
-            let w = shared.integer(forKey: "lastBroadcastWidth")
-            let h = shared.integer(forKey: "lastBroadcastHeight")
-            if w > 0, h > 0 {
-                return (min(w, h), max(w, h), "cached_broadcast")
-            }
-        }
-
-        // Otherwise use the size of the screen.
-        let native = UIScreen.main.nativeBounds
-        return (
-            Int(min(native.width, native.height)), Int(max(native.width, native.height)),
-            "native_bounds"
-        )
-    }
-
-    private func applyFitCap(width: Int, height: Int) -> (width: Int, height: Int, didCap: Bool) {
-        let maxDim = 2048  // Longest side in pixels
-        let maxSide = max(width, height)
-        guard maxSide > maxDim else { return (width, height, false) }
-        let factor = Double(maxDim) / Double(maxSide)
-        return (max(1, Int(Double(width) * factor)), max(1, Int(Double(height) * factor)), true)
-    }
-
+    // Command 7 tells the viewer the size of the screen: command, message length, width, height.
+    // Each is two bytes. The size is halved, and the longest side is at most 2048 pixels.
     private func sendDisplaySize() {
-        print("MeshTunnel: Sending display size")
-        // Command 7 tells the viewer the size of the screen.
-        // Command, message length, width, height. Each is two bytes.
-        var data = Data()
-        data.append(contentsOf: [0x00, 0x07])  // Command 7
-        data.append(contentsOf: [0x00, 0x08])  // Message length
-
-        let bounds = UIScreen.main.bounds
-        let scale = UIScreen.main.scale
         let native = UIScreen.main.nativeBounds
-
-        let base = getPreferredDesktopPixelSize()
-        print(
-            "MeshTunnel: 📐 UIScreen.bounds=\(bounds.size.width)x\(bounds.size.height) scale=\(scale) native=\(Int(native.width))x\(Int(native.height))"
-        )
-        print("MeshTunnel: 📐 Desktop base size=\(base.width)x\(base.height) (\(base.source))")
-
-        var width = base.width
-        var height = base.height
-
-        // Half size. 1024 would be full size.
-        let scaling = 512
-        width = (width * scaling) / 1024
-        height = (height * scaling) / 1024
-
-        let capped = applyFitCap(width: width, height: height)
-        if capped.didCap {
-            print(
-                "MeshTunnel: 📐 Fit cap applied → \(width)x\(height) → \(capped.width)x\(capped.height)"
-            )
-            width = capped.width
-            height = capped.height
+        var width = Int(min(native.width, native.height)) * 512 / 1024
+        var height = Int(max(native.width, native.height)) * 512 / 1024
+        let longest = max(width, height)
+        if longest > 2048 {
+            let factor = 2048 / Double(longest)
+            width = max(1, Int(Double(width) * factor))
+            height = max(1, Int(Double(height) * factor))
         }
-
-        print("MeshTunnel: Reporting display size \(width)x\(height) (scaling \(scaling))")
 
         let w16 = UInt16(clamping: width)
         let h16 = UInt16(clamping: height)
-
-        data.append(contentsOf: [UInt8(w16 >> 8), UInt8(w16 & 0xFF)])
-        data.append(contentsOf: [UInt8(h16 >> 8), UInt8(h16 & 0xFF)])
-
-        sendData(data)
-    }
-
-    // MARK: - Screen Commands
-    // iOS doesn't let an app control the device, so mouse and keyboard are ignored.
-    private func handleDesktopCommand(_ json: [String: Any]) {
-        if let type = json["type"] as? String {
-            switch type {
-            case "options":
-                // Picture settings
-                break
-            case "mouse":
-                // Mouse
-                break
-            case "keyboard":
-                // Keyboard
-                break
-            default:
-                break
-            }
-        }
+        sendData(Data([0, 7, 0, 8,
+            UInt8(w16 >> 8), UInt8(w16 & 0xFF), UInt8(h16 >> 8), UInt8(h16 & 0xFF)]))
     }
 
     // MARK: - File Requests
@@ -443,13 +332,7 @@ class MeshTunnel: NSObject, Identifiable {
             handleDownload(json)
             return
         }
-        if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]),
-            let payload = String(data: data, encoding: .utf8)
-        {
-            print("MeshTunnel: Files command payload: \(payload)")
-        } else {
-            print("MeshTunnel: Files command '\(action)' path=\(json["path"] ?? "nil")")
-        }
+        print("MeshTunnel: Files command '\(action)'")
 
         switch action {
         case "ls":
@@ -541,6 +424,36 @@ class MeshTunnel: NSObject, Identifiable {
             .resolvingSymlinksInPath().standardizedFileURL
         guard parent.path == base.path || parent.path.hasPrefix(base.path + "/") else { return nil }
         return parent.appendingPathComponent(name)
+    }
+
+    // Finds a folder from its path. Returns nil for anything outside the shared folder.
+    private static func selectedFolder(_ path: String, in folder: URL) -> URL? {
+        let components = path.split(separator: "/").map(String.init)
+        guard components.first?.lowercased() == folder.lastPathComponent.lowercased(),
+            !components.contains("."), !components.contains("..")
+        else { return nil }
+
+        let base = folder.resolvingSymlinksInPath().standardizedFileURL
+        let target = components.dropFirst().reduce(base) { $0.appendingPathComponent($1) }
+            .resolvingSymlinksInPath().standardizedFileURL
+        guard target.path == base.path || target.path.hasPrefix(base.path + "/") else { return nil }
+        return target
+    }
+
+    // The files in a folder, in the form the viewer expects.
+    private static func listFolder(_ folder: URL) throws -> [[String: Any]] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+        return try FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
+        ).map { url in
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            return [
+                "n": url.lastPathComponent,
+                "t": values?.isDirectory == true ? 2 : 3,
+                "s": values?.fileSize ?? 0,
+                "d": Int(values?.contentModificationDate?.timeIntervalSince1970 ?? 0),
+            ]
+        }
     }
 
     // MARK: - Rename and New Folder
@@ -776,57 +689,42 @@ class MeshTunnel: NSObject, Identifiable {
         let path = (json["path"] as? String) ?? ""
         let delFiles = (json["delfiles"] as? [String]) ?? []
         let rec = (json["rec"] as? Bool) ?? false
+        var response = json
 
-        if AppState.shared.resolveUserFilesFolderURL() == nil {
-            var response = json
+        guard let folder = AppState.shared.resolveUserFilesFolderURL() else {
             response["error"] = "no_folder_selected"
             sendBinaryJSON(response)
             return
         }
 
-        var scopeURLToStop: URL?
-        var didStartScope = false
-        guard let resolved = resolveFilesDirectoryURL(meshPath: path),
-            let dirURL = resolved.url
-        else {
-            var response = json
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        guard let directory = Self.selectedFolder(path, in: folder) else {
             response["error"] = "invalid_path"
             sendBinaryJSON(response)
             return
         }
-        scopeURLToStop = resolved.securityScopedURL
-        didStartScope = resolved.didStartSecurityScope
-        defer {
-            if didStartScope, let u = scopeURLToStop {
-                u.stopAccessingSecurityScopedResource()
-            }
-        }
 
         var deleted: [String] = []
-        for name in delFiles {
-            let target = dirURL.appendingPathComponent(name)
+        // Only plain names, so nothing outside this folder can be deleted.
+        for name in delFiles where Self.isFileName(name) {
+            let target = directory.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            // Folders are only deleted when the operator asked for everything in them to go too.
+            if !rec,
+                !FileManager.default.fileExists(atPath: target.path, isDirectory: &isDir) || isDir.boolValue
+            {
+                continue
+            }
             do {
-                if rec {
-                    // Delete folders and everything in them.
-                    try FileManager.default.removeItem(at: target)
-                } else {
-                    var isDir: ObjCBool = false
-                    if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDir),
-                        !isDir.boolValue
-                    {
-                        try FileManager.default.removeItem(at: target)
-                    } else {
-                        continue
-                    }
-                }
+                try FileManager.default.removeItem(at: target)
                 deleted.append(name)
             } catch {
                 // Skip this one and keep going. The viewer is told which ones worked.
-                print("MeshTunnel: RM failed for \(name): \(error)")
+                print("MeshTunnel: RM failed (\((error as NSError).code))")
             }
         }
 
-        var response = json
         response["ok"] = 1
         response["result"] = 1
         response["deleted"] = deleted
@@ -834,58 +732,9 @@ class MeshTunnel: NSObject, Identifiable {
         sendBinaryJSON(response)
 
         // Send the folder again so the viewer stays in it.
-        if !deleted.isEmpty,
-            let lastReq = lastFilesDirRequest,
-            (lastReq["path"] as? String) == path
-        {
-            var refresh = lastReq
+        if !deleted.isEmpty, var refresh = lastFilesDirRequest, (refresh["path"] as? String) == path {
             refresh["action"] = "ls"
-
-            if let resolved2 = resolveFilesDirectoryURL(meshPath: path),
-                let dirURL2 = resolved2.url
-            {
-                // iOS needs to be asked for access to this folder again.
-                if resolved2.didStartSecurityScope == false, let scope = resolved2.securityScopedURL
-                {
-                    _ = scope.startAccessingSecurityScopedResource()
-                }
-                defer {
-                    if let scope = resolved2.securityScopedURL {
-                        scope.stopAccessingSecurityScopedResource()
-                    }
-                }
-
-                do {
-                    let urls = try FileManager.default.contentsOfDirectory(
-                        at: dirURL2,
-                        includingPropertiesForKeys: [
-                            .isDirectoryKey, .fileSizeKey, .contentModificationDateKey,
-                        ],
-                        options: [.skipsHiddenFiles]
-                    )
-                    let items: [[String: Any]] = urls.map { url in
-                        let values = try? url.resourceValues(forKeys: [
-                            .isDirectoryKey, .fileSizeKey, .contentModificationDateKey,
-                        ])
-                        let isDir = values?.isDirectory ?? false
-                        return [
-                            "n": url.lastPathComponent,
-                            "t": isDir ? 2 : 3,
-                            "s": values?.fileSize ?? 0,
-                            "d": Int(
-                                values?.contentModificationDate?.timeIntervalSince1970 ?? 0
-                            ),
-                        ]
-                    }
-                    refresh["dir"] = items
-                } catch {
-                    print("MeshTunnel: Refresh ls failed for \(dirURL2.path): \(error)")
-                    refresh["dir"] = []
-                }
-            } else {
-                refresh["dir"] = []
-            }
-
+            refresh["dir"] = (try? Self.listFolder(directory)) ?? []
             sendBinaryJSON(refresh)
         }
     }
@@ -947,236 +796,52 @@ class MeshTunnel: NSObject, Identifiable {
 
     // MARK: - Listing a Folder
     private func handleLS(_ json: [String: Any]) {
-        let path = json["path"] as? String ?? ""
+        let path = (json["path"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var response = json
+        response["dir"] = [[String: Any]]()
         var listingFailed = false
         defer {
             let failed = listingFailed || response["error"] != nil
             SupportLog.shared.record(failed ? .fileListingFailed : .fileListingCompleted, session: id)
-        }
-
-        // Lists the folder the user picked in Settings. The other names below are the app's own folders,
-        // but listing those is refused further down.
-        func makeDirEntry(name: String) -> [String: Any] { ["n": name, "t": 2] }
-
-        func listDirectory(_ dirURL: URL) -> [[String: Any]] {
-            let urls: [URL]
-            do {
-                urls = try FileManager.default.contentsOfDirectory(
-                    at: dirURL,
-                    includingPropertiesForKeys: [
-                        .isDirectoryKey, .fileSizeKey, .contentModificationDateKey,
-                    ],
-                    options: [.skipsHiddenFiles]
-                )
-            } catch {
-                listingFailed = true
-                print("MeshTunnel: LS failed for \(dirURL.path): \(error)")
-                return []
-            }
-
-            var items: [[String: Any]] = []
-            items.reserveCapacity(urls.count)
-            for url in urls {
-                let values = try? url.resourceValues(forKeys: [
-                    .isDirectoryKey, .fileSizeKey, .contentModificationDateKey,
-                ])
-                let isDir = values?.isDirectory ?? false
-                items.append([
-                    "n": url.lastPathComponent,
-                    "t": isDir ? 2 : 3,
-                    "s": values?.fileSize ?? 0,
-                    "d": Int(values?.contentModificationDate?.timeIntervalSince1970 ?? 0),
-                ])
-            }
-            return items
-        }
-
-        func baseURL(forRoot root: String) -> URL? {
-            let fm = FileManager.default
-            switch root.lowercased() {
-            case "files", "documents":
-                return fm.urls(for: .documentDirectory, in: .userDomainMask).first
-            case "app support", "appsupport":
-                return fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            case "caches", "cache":
-                return fm.urls(for: .cachesDirectory, in: .userDomainMask).first
-            case "temp", "tmp":
-                return fm.temporaryDirectory
-            default:
-                // The folder the user picked, by its real name.
-                if let userFolderName, root.lowercased() == userFolderName.lowercased() {
-                    return userFolderURL
-                }
-                return nil
-            }
-        }
-
-        func safeChildURL(base: URL, relativeComponents: [String]) -> URL? {
-            // Don't let the path lead outside this folder.
-            let candidate = relativeComponents.reduce(base) { $0.appendingPathComponent($1) }
-                .standardizedFileURL
-            let baseStd = base.standardizedFileURL
-            if candidate.path == baseStd.path || candidate.path.hasPrefix(baseStd.path + "/") {
-                return candidate
-            }
-            return nil
-        }
-
-        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        let userFolderURL = AppState.shared.resolveUserFilesFolderURL()
-        let userFolderName = userFolderURL?.lastPathComponent
-
-        guard let userFolderURL, let userFolderName else {
-            response["dir"] = []
-            response["error"] = "no_folder_selected"
             sendBinaryJSON(response)
+        }
+
+        guard let folder = AppState.shared.resolveUserFilesFolderURL() else {
+            response["error"] = "no_folder_selected"
+            return
+        }
+        let folderName = folder.lastPathComponent
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+
+        if path.isEmpty || path == "/" {
+            // The viewer asks for the top level after a change, so stay in the open folder.
+            if (lastFilesDirRequest?["path"] as? String) == folderName,
+                let items = try? Self.listFolder(folder)
+            {
+                response["path"] = folderName
+                response["dir"] = items
+            } else {
+                // The top level only shows the folder the user picked.
+                response["dir"] = [["n": folderName, "t": 2]]
+            }
             return
         }
 
-        if trimmed.isEmpty || trimmed == "/" {
-            // The viewer asks for the top level after a change, so stay in the open folder.
-            if let lastReq = lastFilesDirRequest, (lastReq["path"] as? String) == userFolderName {
-                var isDir: ObjCBool = false
-                let started = userFolderURL.startAccessingSecurityScopedResource()
-                defer { if started { userFolderURL.stopAccessingSecurityScopedResource() } }
-                if FileManager.default.fileExists(atPath: userFolderURL.path, isDirectory: &isDir),
-                    isDir.boolValue
-                {
-                    response["path"] = userFolderName
-                    response["dir"] = listDirectory(userFolderURL)
-                    print("MeshTunnel: Root ls redirected to '\(userFolderName)' (stay in folder)")
-                } else {
-                    response["dir"] = [makeDirEntry(name: userFolderName)]
-                }
-            } else {
-                // The top level only shows the folder the user picked.
-                response["dir"] = [makeDirEntry(name: userFolderName)]
-            }
-        } else {
-            lastFilesDirRequest = json
+        lastFilesDirRequest = json
 
-            // The first part of the path is the top folder.
-            let comps = trimmed.split(separator: "/").map(String.init)
-            guard let root = comps.first, let base = baseURL(forRoot: root) else {
-                response["dir"] = []
-                response["error"] = "invalid_root"
-                sendBinaryJSON(response)
-                return
-            }
-
-            if root.lowercased() == "app support" || root.lowercased() == "appsupport" {
-                try? FileManager.default.createDirectory(
-                    at: base, withIntermediateDirectories: true)
-            }
-
-            let rel = Array(comps.dropFirst())
-            guard let target = safeChildURL(base: base, relativeComponents: rel) else {
-                listingFailed = true
-                response["dir"] = []
-                sendBinaryJSON(response)
-                return
-            }
-
-            var isDir: ObjCBool = false
-            let isUserSelectedRoot: Bool = root.lowercased() == userFolderName.lowercased()
-
-            if isUserSelectedRoot {
-                let started = userFolderURL.startAccessingSecurityScopedResource()
-                print(
-                    "MeshTunnel: User Files scope started=\(started) base=\(userFolderURL.path) target=\(target.path)"
-                )
-                defer { if started { userFolderURL.stopAccessingSecurityScopedResource() } }
-                if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDir),
-                    isDir.boolValue
-                {
-                    response["dir"] = listDirectory(target)
-                } else {
-                    listingFailed = true
-                    response["dir"] = []
-                }
-            } else {
-                response["dir"] = []
-                response["error"] = "invalid_root"
-            }
+        // The first part of the path is the folder the user picked.
+        guard path.split(separator: "/").first?.lowercased() == folderName.lowercased() else {
+            response["error"] = "invalid_root"
+            return
         }
-
-        sendBinaryJSON(response)
-    }
-
-    // Finds the real folder for a path from the viewer. The caller has to end access when it is done.
-    private func resolveFilesDirectoryURL(meshPath: String) -> (
-        url: URL?, securityScopedURL: URL?, didStartSecurityScope: Bool
-    )? {
-        let trimmed = meshPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed == "/" { return (nil, nil, false) }
-        let userFolderURL = AppState.shared.resolveUserFilesFolderURL()
-        let userFolderName = userFolderURL?.lastPathComponent
-
-        func baseURL(forRoot root: String) -> URL? {
-            let fm = FileManager.default
-            switch root.lowercased() {
-            case "files", "documents":
-                return fm.urls(for: .documentDirectory, in: .userDomainMask).first
-            case "app support", "appsupport":
-                return fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            case "caches", "cache":
-                return fm.urls(for: .cachesDirectory, in: .userDomainMask).first
-            case "temp", "tmp":
-                return fm.temporaryDirectory
-            default:
-                if let userFolderName, root.lowercased() == userFolderName.lowercased() {
-                    return userFolderURL
-                }
-                return nil
-            }
+        guard let target = Self.selectedFolder(path, in: folder),
+            let items = try? Self.listFolder(target)
+        else {
+            listingFailed = true
+            return
         }
-
-        func safeChildURL(base: URL, relativeComponents: [String]) -> URL? {
-            let candidate = relativeComponents.reduce(base) { $0.appendingPathComponent($1) }
-                .standardizedFileURL
-            let baseStd = base.standardizedFileURL
-            if candidate.path == baseStd.path || candidate.path.hasPrefix(baseStd.path + "/") {
-                return candidate
-            }
-            return nil
-        }
-
-        let comps = trimmed.split(separator: "/").map(String.init)
-        guard let root = comps.first, let base = baseURL(forRoot: root) else { return nil }
-
-        var startedScope = false
-        var scopeURL: URL? = nil
-        if let userFolderName, root.lowercased() == userFolderName.lowercased() {
-            scopeURL = base
-            if let scopeURL {
-                startedScope = scopeURL.startAccessingSecurityScopedResource()
-            }
-        }
-
-        if root.lowercased() == "app support" || root.lowercased() == "appsupport" {
-            try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        }
-        let rel = Array(comps.dropFirst())
-        let url = safeChildURL(base: base, relativeComponents: rel)
-        return (url, scopeURL, startedScope)
-    }
-
-    // MARK: - Terminal
-    // iOS doesn't allow a terminal, so these are ignored.
-    private func handleTerminalCommand(_ json: [String: Any]) {
-        if let action = json["action"] as? String {
-            switch action {
-            case "start":
-                // Start
-                break
-            case "stdin":
-                // Typed text
-                break
-            default:
-                break
-            }
-        }
+        response["dir"] = items
     }
 }
 
@@ -1234,52 +899,7 @@ extension MeshTunnel: WebSocketManagerDelegate {
 
         switch command {
         case 5:  // Picture settings
-            // Show the first bytes in the debug log.
-            let hexString = data.prefix(min(data.count, 16)).map { String(format: "%02X", $0) }
-                .joined(separator: " ")
-            print("MeshTunnel: 📦 Desktop settings packet (\(data.count) bytes)")
-            print("MeshTunnel: 📦 HEX: \(hexString)")
-
-            if data.count >= 6 {
-                // Command, message length, then:
-                // 1 = JPEG, 2 = PNG, 3 = TIFF, 4 = WebP
-                // Quality from 0 to 100
-                // Scaling, where 1024 is full size
-
-                let imageType = Int(data[4])
-                let quality = Int(data[5])
-                let imageTypeStr = ["Unknown", "PNG", "TIFF", "JPEG", "WEBP"][min(imageType, 4)]
-                print("MeshTunnel: 📊 Byte[4]=\(data[4]) → ImageType=\(imageType)(\(imageTypeStr))")
-                print("MeshTunnel: 📊 Byte[5]=\(data[5]) → Quality=\(quality)%")
-
-                // Older viewers don't send the scaling.
-                var scaling = 1024
-                if data.count >= 8 {
-                    scaling = (Int(data[6]) << 8) | Int(data[7])
-                    print(
-                        "MeshTunnel: 📊 Byte[6-7]=\(data[6]) \(data[7]) → Scaling=\(scaling)/1024 (\(Int(scaling * 100 / 1024))%)"
-                    )
-                }
-
-                // TODO: these are only logged. The extension uses the settings from ScreenCaptureManager.
-                let mobileQuality: Int
-                if quality >= 80 {
-                    mobileQuality = 50
-                } else if quality >= 60 {
-                    mobileQuality = 40
-                } else if quality >= 40 {
-                    mobileQuality = 30
-                } else if quality >= 20 {
-                    mobileQuality = 20
-                } else {
-                    mobileQuality = 10
-                }
-
-                print(
-                    "MeshTunnel: 🎚️  Quality remapped: Server \(quality)% → Device \(mobileQuality)% (mobile optimized)"
-                )
-
-            }
+            // The extension uses the app's own settings, so just answer with the size.
             sendDisplaySize()
 
         case 6:  // Send the full picture again
@@ -1308,20 +928,11 @@ extension MeshTunnel: WebSocketManagerDelegate {
         }
 
         switch usage {
-        case 1:  // Terminal
-            handleTerminalCommand(json)
-        case 2:  // Desktop
-            handleDesktopCommand(json)
         case 5:  // Files
             handleFilesCommand(json)
         case 10:  // File download
-            if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]),
-                let payload = String(data: data, encoding: .utf8)
-            {
-                print("MeshTunnel: DeviceFile(10) JSON payload: \(payload)")
-            } else {
-                print("MeshTunnel: DeviceFile(10) JSON received")
-            }
+            print("MeshTunnel: DeviceFile(10) JSON received")
+        // iOS has no terminal, and an app can't control the device, so ignore those.
         default:
             break
         }
@@ -1353,7 +964,7 @@ extension MeshTunnel: WebSocketManagerDelegate {
                     if usage == 5 || usage == 10 {
                         SupportLog.shared.record(.fileRelayOptionsReceived, session: id)
                     }
-                    print("MeshTunnel: Tunnel options received: \(json)")
+                    print("MeshTunnel: Tunnel options received")
                     return
                 }
                 processJSONMessage(text)
@@ -1435,17 +1046,6 @@ extension MeshTunnel: WebSocketManagerDelegate {
                     title: "Desktop Session Started",
                     body: "A screen sharing session is active. Use the broadcast picker to start sharing."
                 )
-            }
-
-            // TODO: width and height aren't used any more, so this can go.
-            let base = getPreferredDesktopPixelSize()
-            var width = base.width
-            var height = base.height
-
-            let capped = applyFitCap(width: width, height: height)
-            if capped.didCap {
-                width = capped.width
-                height = capped.height
             }
 
         case 5:  // Files
