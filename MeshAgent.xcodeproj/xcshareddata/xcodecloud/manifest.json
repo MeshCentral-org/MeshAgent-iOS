@@ -1,0 +1,13 @@
+{
+  "id" : "2edaf943-8501-43e5-bcbc-ced88accd713",
+  "targets" : [
+    {
+      "id" : "A958C597-638D-4740-8203-984CDD63192B",
+      "name" : "MeshAgent"
+    },
+    {
+      "id" : "A958C597-638D-4740-8203-984CDD63192B",
+      "name" : "MeshCEAgent"
+    }
+  ]
+}

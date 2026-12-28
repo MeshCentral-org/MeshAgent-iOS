@@ -1,0 +1,4 @@
+# Settings for the documentation site on GitHub Pages.
+title: Mesh Agent for iOS
+description: Remote support for iPhone and iPad through your own MeshCentral server
+theme: jekyll-theme-primer

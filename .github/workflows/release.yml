@@ -1,0 +1,68 @@
+# Creates a GitHub release when main moves to a new version.
+# Notes come from release-notes/<version>.md, or from the commits if that file doesn't exist.
+# No app is attached, because iOS only installs apps from the App Store or TestFlight.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # One line for each different version and build in the app and the extension.
+          versions=$(awk '
+            { gsub(/[";]/, "") }
+            $1 == "CURRENT_PROJECT_VERSION" { code = $3 }
+            $1 == "MARKETING_VERSION" { name = $3 }
+            $1 == "PRODUCT_BUNDLE_IDENTIFIER" && $3 ~ /^com\.thedevryan\.meshagent\.ios/ { print name, code }
+          ' MeshAgent.xcodeproj/project.pbxproj | sort -u)
+          if ! [[ "$versions" =~ ^[0-9]+(\.[0-9]+)*\ [0-9]+$ ]]; then
+            echo "::error::The app and the extension must have the same version and build"
+            echo "Found: $versions"
+            exit 1
+          fi
+          name=${versions% *}
+          code=${versions#* }
+
+          tag="v$name-$code"
+          new=true
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already has a release."
+            new=false
+          fi
+          { echo "name=$name"; echo "tag=$tag"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+
+      - name: Create the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -f "release-notes/$VERSION.md" ]; then
+            options=(--notes-file "release-notes/$VERSION.md")
+          else
+            options=(--generate-notes)
+          fi
+
+          # Uses the existing tag. If there isn't one, it is created on this commit.
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$VERSION" --latest "${options[@]}"

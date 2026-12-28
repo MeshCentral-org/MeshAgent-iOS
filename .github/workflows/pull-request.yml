@@ -1,0 +1,26 @@
+# Checks that a pull request builds. It isn't signed, so it never sees a signing certificate.
+name: Pull request
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          xcodebuild -version
+          xcodebuild -project MeshAgent.xcodeproj -scheme MeshAgent -configuration Release \
+            -destination 'generic/platform=iOS' -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO build

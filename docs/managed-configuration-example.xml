@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Mesh Agent for iOS: example managed app configuration with every setting.
+
+    Assign it to com.thedevryan.meshagent.ios in your MDM. Every key is optional: leave one
+    out and the user chooses it in the app. A key you do set is locked in the app's Settings.
+    Replace the pairing link and device name before use.
+
+    If your MDM shows a form instead of XML, use the same key names and values.
+-->
+<dict>
+    <!-- Text. Pairing link from your MeshCentral server. Also stops the user changing the server. -->
+    <key>ConnectionString</key>
+    <string>mc://mesh.example.com:443,SERVER_CERTIFICATE_HASH,DEVICE_GROUP_ID</string>
+
+    <!-- Text, up to 64 characters. Name shown in MeshCentral. -->
+    <key>DeviceName</key>
+    <string>Field iPhone 01</string>
+
+    <!-- Connect when the app opens, and reconnect while it is open. App default: false. -->
+    <key>AutoConnect</key>
+    <true/>
+
+    <!-- Accept file sessions without asking. App default: false.
+         Screen sharing always has to be started on the device. -->
+    <key>AutoAcceptSessions</key>
+    <false/>
+
+    <!-- Allow screen sharing sessions at all. App default: true. -->
+    <key>AllowScreenSessions</key>
+    <true/>
+
+    <!-- Allow file sessions at all. App default: true. -->
+    <key>AllowFileSessions</key>
+    <true/>
+
+    <!-- Show the screen sharing guide when the app opens. App default: false. -->
+    <key>ShowScreenSharingGuideOnLaunch</key>
+    <false/>
+</dict>
