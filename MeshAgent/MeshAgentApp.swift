@@ -185,6 +185,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             }
         }
         
+        // Don't ask the user to connect if we already are, or if another server is asking.
+        if userInfo["wake"] != nil,
+            !AppState.shared.isWakeRequest(userInfo) || AppState.shared.displayedConnectionState == .connected
+        {
+            completionHandler([])
+            return
+        }
+
         // Show the notification too.
         completionHandler([.banner, .sound, .badge])
     }
@@ -210,6 +218,17 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             let url = ConsoleCommand.allowedURL(value, command: command)
         {
             DispatchQueue.main.async { UIApplication.shared.open(url) }
+            completionHandler()
+            return
+        }
+
+        // An operator wants this device to connect again.
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+            userInfo["wake"] != nil
+        {
+            DispatchQueue.main.async {
+                if AppState.shared.isWakeRequest(userInfo) { AppState.shared.acceptWakeRequest() }
+            }
             completionHandler()
             return
         }

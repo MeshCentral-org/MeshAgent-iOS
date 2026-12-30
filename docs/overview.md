@@ -87,7 +87,9 @@ An operator only sees the folder picked in **Settings > File Access**. Without o
 
 ### Push messages
 
-Messages arrive through Firebase and Apple's push service. They can carry a [sign-in request](two-factor-authentication.md) or a notification.
+Messages arrive through Firebase and Apple's push service. They can carry a [sign-in request](two-factor-authentication.md), a notification, or a request to connect again.
+
+An operator can use **Wake-up** in MeshCentral when the device is offline. iOS doesn't let the app connect by itself, so it shows a notification. Tapping it opens Mesh Agent and connects, even if Auto Connect is off. Requests from a server the app isn't paired with are ignored.
 
 ### Console commands
 

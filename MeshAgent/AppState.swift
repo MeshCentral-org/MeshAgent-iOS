@@ -534,6 +534,25 @@ class AppState: ObservableObject {
         }
     }
 
+    // MARK: - When an Operator Wakes the Device
+    // Only accept it from the paired server. The message has the start of the hash in the pairing link.
+    func isWakeRequest(_ userInfo: [AnyHashable: Any]) -> Bool {
+        guard userInfo["wake"] as? String == "1",
+            let hash = userInfo["shash"] as? String, hash.count >= 12,
+            let parts = serverLink?.components(separatedBy: ","), parts.count >= 3
+        else { return false }
+        return (parts[1].removingPercentEncoding ?? parts[1]).hasPrefix(hash)
+    }
+
+    // The user tapped the notification, so connect even if Auto Connect is off.
+    func acceptWakeRequest() {
+        if currentScreen != .auth { navigateToMain() }
+        guard !canDisconnect || connectionState == .reconnecting else { return }
+        connectionIssue = nil
+        userDisconnected = false
+        connectAgent()
+    }
+
     // MARK: - Moving Between Screens
     func navigateToMain() {
         currentScreen = .main
