@@ -66,12 +66,12 @@ Every pull request is built automatically. There are no unit tests yet.
 
 ## Contributing
 
-Bug fixes, features and translations are welcome. For anything large, [open an issue](https://github.com/MeshCentral-org/MeshAgent-iOSSource/issues) first so we can agree on it.
+Bug fixes, features and translations are welcome. For anything large, [open an issue](https://github.com/MeshCentral-org/MeshAgent-iOS/issues) first so we can agree on it.
 
 **Please don't open pull requests against `main`.** It only holds released versions. Work for the next release happens in a branch named after its version, such as `1.0.9`.
 
 1. Fork this repository. Untick **Copy the `main` branch only**, so you get the version branches too.
-2. Create your own branch from the [newest version branch](https://github.com/MeshCentral-org/MeshAgent-iOSSource/branches).
+2. Create your own branch from the [newest version branch](https://github.com/MeshCentral-org/MeshAgent-iOS/branches).
 3. Make your change. Keep each pull request to one fix or feature.
 4. Check that it [builds](#building) and try the change on a real device if you can.
 5. Open a pull request and set **base** to that same version branch. GitHub picks `main` by default, so check this before you submit.
