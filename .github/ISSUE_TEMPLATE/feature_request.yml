@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an idea for the app
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep each issue to one feature.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the app to do instead?
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the [existing issues](https://github.com/MeshCentral-org/MeshAgent-iOS/issues?q=is%3Aissue), including closed ones.
+          required: true
+        - label: I removed pairing links, QR codes, passwords, tokens, server addresses and personal information.
+          required: true

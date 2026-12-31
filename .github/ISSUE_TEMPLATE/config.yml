@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: MeshCentral server or web interface
+    url: https://github.com/MeshCentral-org/MeshCentral/issues/new/choose
+    about: Report problems with the server or its web pages there.

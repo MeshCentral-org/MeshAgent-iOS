@@ -1,0 +1,93 @@
+name: Bug report
+description: Something in the app isn't working
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Remove pairing links, QR codes, passwords, tokens, server addresses and personal information from text and screenshots. Don't attach support logs here.
+
+        Please update to the latest version first and check that the problem is still there. Report one bug per issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Screenshots or a short recording help too.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: input
+    id: error
+    attributes:
+      label: Error code or message
+      description: 'See [what each error code means](https://github.com/MeshCentral-org/MeshAgent-iOS/blob/main/docs/error-codes.md).'
+  - type: input
+    id: app-version
+    attributes:
+      label: Mesh Agent version
+      description: In the app, open Settings and look for App Version.
+      placeholder: "1.0.9"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: iPhone or iPad model
+      placeholder: "iPhone 17 Pro"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: iOS or iPadOS version
+      placeholder: "26.1"
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: MeshCentral server version
+      placeholder: "1.3.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: mdm
+    attributes:
+      label: Is the device managed by an MDM?
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: When did it happen?
+      description: Include your time zone.
+  - type: markdown
+    attributes:
+      value: |
+        **Support logs** help with connection and screen sharing problems. Send them privately, never in an issue. The [support log guide](https://thedevryan.net/guides/report-mesh-agent-ios-issues) explains how.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the [existing issues](https://github.com/MeshCentral-org/MeshAgent-iOS/issues?q=is%3Aissue), including closed ones.
+          required: true
+        - label: I removed pairing links, QR codes, passwords, tokens, server addresses and personal information.
+          required: true
